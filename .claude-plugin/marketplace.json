@@ -1,0 +1,18 @@
+{
+  "name": "llm-tuning",
+  "owner": {
+    "name": "Jumbo-Juice"
+  },
+  "metadata": {
+    "description": "Claude Code skills for measuring and tuning local LLM inference",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "llm-tuning",
+      "source": "./plugins/llm-tuning",
+      "description": "Inference tuning protocol for llama.cpp (A/A twins, interleaved passes, KLD gate, production checks) and a method for diagnosing and fixing model loops",
+      "category": "development"
+    }
+  ]
+}

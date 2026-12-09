@@ -1,0 +1,12 @@
+{
+  "name": "llm-tuning",
+  "version": "1.0.0",
+  "description": "Inference tuning protocol for llama.cpp (A/A twins, interleaved passes, KLD gate, production checks) and a method for diagnosing and fixing model loops",
+  "author": {
+    "name": "Jumbo-Juice"
+  },
+  "homepage": "https://github.com/Jumbo-Juice/llm-tuning",
+  "repository": "https://github.com/Jumbo-Juice/llm-tuning",
+  "license": "MIT",
+  "keywords": ["llama.cpp", "llm", "inference", "benchmarking", "gguf", "moe", "kld", "sampling", "loops"]
+}
