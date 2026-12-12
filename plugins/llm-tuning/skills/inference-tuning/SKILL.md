@@ -5,6 +5,9 @@ description: Use when tuning local LLM inference speed (llama.cpp, llama-server,
 
 # Inference tuning
 
+For a rough speed-up in ~20 minutes with no KLD gate, soak or stability suite, use `quick-tuning`.
+Its winner is a candidate to bring here, not evidence for shipping.
+
 ## Overview
 
 On a desktop, most tok/s differences under ~5% come from noise and machine state, not from the config.

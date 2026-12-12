@@ -13,6 +13,7 @@ mistake or result.
 | Skill | Use it when |
 |---|---|
 | `inference-tuning` | tuning llama.cpp / llama-server speed (expert offload and caches, threads, batch sizes, KV cache type, speculative decoding, custom kernels or patched builds), comparing configs by tok/s, deciding whether an output change is harmless, or whether a tuned config is ready for production |
+| `quick-tuning` | you want faster llama-server settings in about 15-20 minutes and can skip the KLD gate, soak and stability tests for now |
 | `loop-annihilator` | a model repeats itself in its thinking or answer, keeps calling tools instead of answering, an agent re-runs the same step, or generation never stops |
 
 `inference-tuning` covers:
@@ -21,6 +22,12 @@ mistake or result.
 - the correctness gate: KL divergence against saved logits instead of judging output by eye
 - the checks to run before production
 - a reference table of levers measured on real hardware
+
+`quick-tuning` covers:
+- a bundled sweep script, `scripts/quick_sweep.py`: one screening run per setting, then 3 alternating
+  pairs of winner against baseline
+- which settings to try first, limited to ones that should not need a quality check
+- a report labelled as quick numbers, with the skipped checks listed
 
 `loop-annihilator` covers:
 - classifying the loop from evidence
@@ -44,8 +51,8 @@ claude plugin marketplace add Jumbo-Juice/llm-tuning
 claude plugin install llm-tuning@llm-tuning
 ```
 
-The skills load on their own when a task matches. They show up as `llm-tuning:inference-tuning` and
-`llm-tuning:loop-annihilator`.
+The skills load on their own when a task matches. They show up as `llm-tuning:inference-tuning`,
+`llm-tuning:quick-tuning` and `llm-tuning:loop-annihilator`.
 
 To update after new commits:
 
@@ -60,6 +67,7 @@ claude plugin marketplace update llm-tuning
 plugins/llm-tuning/
   .claude-plugin/plugin.json           plugin manifest
   skills/inference-tuning/             SKILL.md + llama-cpp-levers.md
+  skills/quick-tuning/                 SKILL.md + scripts/
   skills/loop-annihilator/             SKILL.md + references/ + scripts/
 ```
 
