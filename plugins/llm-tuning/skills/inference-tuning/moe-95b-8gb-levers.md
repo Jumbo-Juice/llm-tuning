@@ -82,6 +82,24 @@ Starting point: `-cmoe -ngl 999 -t 8 -ub 512`, KV and indexer q8_0, mmap: 20.2 t
 
 ## Final comparison of the two engines
 
-<!-- LEAD: add the final result here. This is the only open spot. -->
-**Result pending.** The two setups are being compared by seconds per completed task (`task-benchmark`), each
-engine with its own model file, so as bundles. The tok/s above do not decide it.
+Scored with `task-benchmark`: 26 tasks (12 one-shot, 6 on one document of ~30K to 60K tokens, 8 small repositories with hidden
+tests) x 3 passes, alternating order, temperature 1.0, low reasoning effort. Each engine ran its own model file, so
+this compares bundles and names no cause.
+
+| | Strata 0.2.41 + Compact (38 GB) | ik_llama.cpp + IQ3_S (44 GB) |
+|---|---|---|
+| tasks completed | 77 of 78 | 76 of 78 |
+| **seconds per completed task** | **65.4** | 84.5 |
+| one-shot / document / repositories | 33.8 / 13.6 / 149.4 s | 34.4 / 36.1 / 192.0 s |
+| decode over all requests | 39.8 tok/s | 27.2 tok/s |
+| tokens written per task | 2,461 | 1,963 |
+| VRAM peak | 7.1 GB | 7.9 GB |
+
+- **Strata wins on time**: ik_llama.cpp needed x1.29 as long per completed task (95% interval 1.11 to 1.52).
+  Quality was **not separated** (discordant pairs 2 and 1, p = 1.0), which is not proof that it is equal.
+- **A x1.46 lead in tok/s became x1.29 in time per task**, because the faster setup wrote 25% more tokens on the same tasks
+  (cause unknown). On one-shot tasks the two took the same time. This is why tok/s alone should not pick the winner.
+- The slower engine's file had 2.5% lower perplexity on the same text (4.588 against 4.705, better in 11 of 12
+  chunks). It did not show in the tasks.
+- One correct answer per engine had been marked wrong ("Carla (36,300 baht)", "8 incidents") and was regraded by one
+  rule applied to both.
