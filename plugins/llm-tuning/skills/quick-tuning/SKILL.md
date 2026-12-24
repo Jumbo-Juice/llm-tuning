@@ -98,6 +98,8 @@ Give the user, in this order:
 3. The label **"quick numbers, not production-checked"** and what was skipped: KLD, soak, stability
    suite, saturated CPU, and VRAM with the context full. If the winner leaves under ~500 MiB of VRAM
    free, warn that it may crash when the context fills.
+   If drafting is in the winner, add that the script decodes at temperature 0, where some engines draft more
+   than in live use.
 4. `inference-tuning` as the next step if this is going on a server people rely on.
 
 Name the speed-up as the whole bundle's. One screening run per setting cannot say how much each flag

@@ -1,12 +1,14 @@
 ---
 name: inference-tuning
-description: Use when tuning local LLM inference speed (llama.cpp, llama-server, GGUF, MoE expert offload, --n-cpu-moe, expert caches, threads, -ub/-b, KV cache type or KV quantization, context-vs-VRAM trade-offs, speculative decoding such as MTP or n-gram drafts, custom kernels, patched DLLs or builds), comparing configs or builds by tok/s, deciding whether an output change after a speed change is harmless, deciding whether a tuned config is ready for a production server, or when a tuned server crashes, slows down or behaves differently from the benchmark.
+description: Use when tuning local LLM inference speed (llama.cpp, llama-server, ik_llama.cpp, Strata, GGUF, MoE expert offload, --n-cpu-moe, expert caches, threads, -ub/-b, KV cache type or KV quantization, context-vs-VRAM trade-offs, speculative decoding such as MTP or n-gram drafts, custom kernels, patched DLLs or builds), comparing configs or builds by tok/s, deciding whether an output change after a speed change is harmless, deciding whether a tuned config is ready for a production server, or when a tuned server crashes, slows down or behaves differently from the benchmark.
 ---
 
 # Inference tuning
 
 For a rough speed-up in ~20 minutes with no KLD gate, soak or stability suite, use `quick-tuning`.
-Its winner is a candidate to bring here, not evidence for shipping.
+Its winner is a candidate to bring here, not evidence for shipping. To choose between engines, models or
+quants, tune each here, then compare the finalists with `task-benchmark`. For several agents on one job, see
+`tuning-team`.
 
 ## Overview
 
@@ -39,6 +41,11 @@ answer is what the evidence supports tonight. Unmeasured items stay out.
 - **A simulator fitted to measured data is a good guide to which resource is the lever** (it said
   expert-cache capacity, and a cache that borrowed unused KV cells then gave +21%). Fit it within a
   few % of a real run before trusting it.
+- **Question the engine's own calibration.** It may ask which path is faster *alone* when the gain comes from
+  running both. One engine timed 3 missed experts on the CPU (~310 µs) against copying them (~212 µs) and
+  turned the CPU off; giving the CPU 3 misses per layer while the rest were copied gave ×1.10 decode.
+- **Try the current engine release before tuning an old one.** One update gave about a third more decode
+  and almost 4× prefill, more than every flag tuned on it afterwards.
 - **Port the idea, not the code.** A patch stack from an older build mostly did not port: some pieces
   were already upstream, some fixed a mechanism upstream no longer has. Check each piece against the
   new build's source before estimating it.
@@ -59,6 +66,9 @@ ones you chose:
 - **defaults that depend on the model, family or setup script**: env variables, routing or skip
   switches, sampler defaults, chat template, `--jinja`, vision on or off
 - the files around the model: tokenizer, mmproj, drafter, template
+- **the prompt each engine renders.** Compare the text or the prompt token count. With "reasoning off" one
+  engine added an empty think block, while the other wrote `"none"` into the prompt and the model reasoned
+  anyway. An omitted or ignored effort setting can default to high.
 - **the toolchain**: a patched DLL built with another CUDA version is two changes. Add an arm with the
   patched build and its switch off; it isolates the toolchain from the patch.
 - machine state: other processes, RAM and VRAM free, the memory-bandwidth mode, process priority
@@ -97,10 +107,12 @@ ratio is only valid for the stack it was measured on.
    other work (a service restart, a build, a test run), is not evidence. One such pass made every arm
    look +16–26% better against its depressed baseline; a −7% "loss" that coincided with a bandwidth
    drop did not reproduce. When a result rests on one pass, rerun before believing it.
-5. **Use a realistic workload**: real prompts through the chat template, `cache_prompt: false`, greedy
-   decoding, a fixed number of tokens, and generated ids saved per run. Include short chats, decode
-   with 8K/32K/longer filled, prefill and images if the model takes them, because levers often help at
-   depth and cost on short chats. **Not `llama-bench`**: its prompts are unseeded random token ids,
+5. **Use a realistic workload**: real prompts through the chat template, `cache_prompt: false`, a fixed
+   number of tokens, and generated ids saved per run. **Decode at the sampling settings people really use**,
+   and add a temperature 0 row: engines switch code paths there (one drafts from its history only at
+   temperature 0). Greedy alone is for token-identity checks and can credit a drafter that live use skips.
+   Include short chats, decode with 8K/32K/longer filled, prefill and images if the model takes them,
+   because levers often help at depth and cost on short chats. **Not `llama-bench`**: its prompts are unseeded random token ids,
    and repeated-token prompts read ~1.8× faster than real text.
 6. **Give each run a clean environment**: build a fresh env per subprocess. Never mutate `os.environ`
    in a loop, because leaked variables silently invalidate later configs. Run sweeps at the same
@@ -111,12 +123,16 @@ ratio is only valid for the stack it was measured on.
    ignored a VRAM-experts flag (every arm loaded the same 693 GPU experts). **Unsupported combinations
    can fall back silently**: a KV type pair with no compiled flash-attention kernel converted the whole
    cache to f16 every token, with one warning line. Grep the server log for fallback warnings, and
-   check that the knob moved the number it should (expert count, buffer size, child env).
+   check that the knob moved the number it should (expert count, buffer size, child env). Others were a
+   stub on this OS, compiled only for another GPU backend, overridden by a floor, or dropped by the launcher
+   or the harness. **An arm that equals the baseline is "not applied" until a log line or a count proves
+   otherwise.**
 8. **Restart the server across runs.** Some state is fixed per process, such as where pinned buffers
    land in physical memory, and it can split the same config into two speed modes ~5–22% apart for the
    life of the process. **When modes exist, score mode-matched**: classify each run by mode from the
-   baselines and take ratios against same-mode baselines. A lever can also remove the slow mode; report
-   that separately from the in-mode ratio.
+   baselines and take ratios against same-mode baselines. Look for a marker other than the score, such as
+   load time or prefill: an apparent +9% was a fast start against a slow one. A lever can also remove the
+   slow mode; report that separately from the in-mode ratio.
 9. **Watch the power limit.** A 65 W CPU boosts for ~15–20 s and then throttles. Compare sustained
    speed by skipping the first ~25 s, or say which regime you measured.
 10. **When speed depends on the text** (an expert cache, speculative decoding), free-running greedy
@@ -137,7 +153,8 @@ ratio is only valid for the stack it was measured on.
 - **Gate on KLD against saved baseline logits** on the same text
   (`llama-perplexity --kl-divergence-base`, then `--kl-divergence`).
   - First measure the **floor**: KLD from changes known to be harmless (another ubatch size, CPU vs
-    GPU path). It was ~0.012–0.023 here depending on model, with the same top token ~95–96%.
+    GPU path). It was ~0.012–0.023 here depending on model, with the same top token ~95–96%. On another
+    engine and model it was 0.0035–0.0049, so never reuse a floor from elsewhere.
   - Pass = inside the floor. q4_0 KV read 0.0171, with PPL +1.4% at only 2K context: **fail**, even
     though its answers "looked fine". The user may set a floor of their own (e.g. same top ≥ 95.5%);
     use theirs when they do.
@@ -147,7 +164,10 @@ ratio is only valid for the stack it was measured on.
     production quant.
 - PPL differences under ~0.7% are noise; KLD decides. **A task A/B that scores at the ceiling
   (56/56 vs 55/56) cannot separate two configs**; KLD decides there too.
-- **Test the path you changed.** Decode uses single-token ubatches (`-ub 1`). Buffers sized by batch
+- **Test the path you changed, at the live batch size, and prove how much of it ran.** A cap of 3 CPU experts
+  *per layer per batch* covered ~30% of the experts in live decode but ~4% in a gate that scored 8 tokens at a
+  time. Compare the gate's speed-up with the live one: +2% against +10% gave it away.
+  Decode uses single-token ubatches (`-ub 1`). Buffers sized by batch
   need server-side teacher-forced decode. After state reuse or eviction, check for NaN. **Patches gated
   by a length threshold** (on only above N cells) must be gated with the threshold forced to 0, or
   the scored text never reaches them.
@@ -172,6 +192,13 @@ ratio is only valid for the stack it was measured on.
   UI). Cover auth, multi-turn prefix reuse, editing an earlier turn (cache rollback), tool calls,
   streaming with cancel and concurrent requests, a long-context needle, and a ≥20-min soak with
   VRAM/RAM flat. A plateau from the prompt cache or pinned weights is not a leak.
+- **Sweep prompt lengths across the block size**: n × block + r, for r from 1 to ~16 and just below the block,
+  as a first message and as a follow-up. One engine crashed only when the last block held 8 tokens or fewer.
+  A crash that "went away" with a smaller context, after one clean run, had not.
+- **Check that follow-ups reuse the cache**: read the cached-token count and the time to first token on turn 2,
+  with a client that strips earlier reasoning. Models with recurrent layers cannot roll back without context
+  checkpoints and re-read everything (88 s against under 1 s on a 30K document).
+- **Take ~0.5-0.8 GB of VRAM with another program after the start**, then run a long chat.
 - **Test the edges of the machine, not only the middle:** fill the context to the production ceiling
   with real text plus an image and read the VRAM peak (that gives KiB per token and the real ceiling);
   run once with every CPU core saturated. A config with ~190 MiB of VRAM left crashed under a
@@ -210,6 +237,7 @@ ratio is only valid for the stack it was measured on.
 | "A matched control is overkill, the gap is big" | A 34% gap was mostly two other differences. Size says nothing about cause. |
 | "Yesterday's baseline was X" | The same binary ran 29% faster overnight. Only ratios within a pass count. |
 | "Pass 0 shows +24%, that's the result" | Its baseline overlapped a service restart. Passes 1–2 read 1.00. |
+| "The gate passed, so the change is safe" | The gate ran ~4% of the changed path. Show what share it drove. |
 | "The flag is set, so it's applied" | One flag was ignored by the server mode; one KV pair fell back to f16 silently. Check the log and the numbers it should move. |
 | "It gained alone, so it gains in production" | +2.3% alone became −1.5% on top of the expert cache. Measure on the production stack. |
 | "The defaults are tuned" | MTP's default 3 drafts gave +8%; 2 gave +22%. Sweep the count. |
@@ -223,3 +251,5 @@ the threshold, "ship now, verify later".
 
 Levers measured on a hybrid CPU + 8 GB GPU with MoE offload, across several models and builds:
 [llama-cpp-levers.md](llama-cpp-levers.md).
+A 95B MoE on the same machine under Strata and ik_llama.cpp, with the dropped ideas and the settings that did
+nothing: [moe-95b-8gb-levers.md](moe-95b-8gb-levers.md).
