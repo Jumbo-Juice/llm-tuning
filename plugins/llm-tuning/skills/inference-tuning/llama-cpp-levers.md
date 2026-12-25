@@ -101,7 +101,8 @@ so those trade against each other, and the user picks.
 - **Bandwidth shifted.** The streaming read rate moved from 26 to 40 GiB/s between sessions with no
   config change. Measure bandwidth before every sweep.
 - **Two speed modes per process.** Server instances split into ~64.6 and ~71.8 tok/s for life,
-  probably from page size or physical placement of the pinned buffer. Restart several times.
+  first blamed on page size or placement of the pinned buffer. *Traced later on the same PC to a machine-wide
+  memory state (see the 95B lever file); large pages had not helped.*
 - **The DLL loader also searches the current directory.** A stray `ggml-cpu-*.dll` there was loaded
   with a mismatched build and crashed. Start the server from its own folder.
 - **The decode rate right after a long prefill is not steady-state** (cache tiers are still being

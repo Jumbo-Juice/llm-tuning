@@ -127,12 +127,15 @@ ratio is only valid for the stack it was measured on.
    stub on this OS, compiled only for another GPU backend, overridden by a floor, or dropped by the launcher
    or the harness. **An arm that equals the baseline is "not applied" until a log line or a count proves
    otherwise.**
-8. **Restart the server across runs.** Some state is fixed per process, such as where pinned buffers
-   land in physical memory, and it can split the same config into two speed modes ~5–22% apart for the
-   life of the process. **When modes exist, score mode-matched**: classify each run by mode from the
-   baselines and take ratios against same-mode baselines. Look for a marker other than the score, such as
-   load time or prefill: an apparent +9% was a fast start against a slow one. A lever can also remove the
-   slow mode; report that separately from the in-mode ratio.
+8. **Restart the server across runs, and check for two speed modes.** The same config can run ~5–22%
+   slower for the life of one process. On the one PC where the cause was traced, **the memory itself flipped between a
+   fast and a slow state every few seconds while idle, and any steady load froze it**, so a server kept the
+   state it started in. Before a sweep, run [scripts/memory_state.py](scripts/memory_state.py) `watch 60` with
+   nothing loaded. If it reports two states, start every arm behind `hold fast`. That removed the modes
+   (6 of 6 starts as chosen, ×1.08 apart) and is worth doing in production too.
+   For runs already recorded, **score mode-matched**: classify each run by a marker other than the
+   score (load time, prefill) and take ratios against same-mode baselines. Matching cut the A/A spread
+   from ±9% to ±1%, and a lever that had read 0.98 to 1.05 then read ×1.03 to ×1.05 in every pass.
 9. **Watch the power limit.** A 65 W CPU boosts for ~15–20 s and then throttles. Compare sustained
    speed by skipping the first ~25 s, or say which regime you measured.
 10. **When speed depends on the text** (an expert cache, speculative decoding), free-running greedy

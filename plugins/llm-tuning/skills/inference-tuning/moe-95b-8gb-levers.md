@@ -17,6 +17,14 @@ Bound: PCIe copies of missed experts. 426 of 14,336 experts fit on the GPU, and 
 | **0.2.35 → 0.2.41** (context memory mapped only as a chat grows, so ~425 experts on the GPU instead of 66) | decode 25.0-25.6 → 32.8-35.1 tok/s; prefill 427-463 → 1,635-1,796 | 3 runs each, greedy, 7-38K prompts, the same background download in all | yes |
 | **`NCX_CPU_MAX_PINNED=3`**: the CPU computes up to 3 missed experts per layer while the rest are copied | decode ×1.10, ×1.13 at 8K, prefill ×0.99 | 6 runs in 3 passes; A/A 0.93-1.00; ×1.106 mode-matched; KL 0.0030 one token at a time, against 0.0035-0.0049 for harmless block-size changes (2,046 positions, top 64 tokens only, so a lower bound) | yes |
 | the same with 2 / 4 | ×1.01 (1 pass) / ×1.06-1.08 | 4: 3 passes; one slow start left out | no |
+| **three stock switches together: `NCX_CPU_MAX_PINNED=6`, `NCX_CPU_INT8=1`, `NCX_POOL_HEAT=1`** | **a further ×1.17 over the row with 3 (39.5 → 46 tok/s)**, ×1.18 at 8K | 6 starts, mode-matched, range 1.13-1.23; KL 0.0031 on 4,092 positions; crash tests; tasks below | **yes** |
+| ... `NCX_CPU_INT8=1` alone, 3 experts | ×0.97-0.98: the copies are the limit, so a faster kernel gains nothing | 3 passes | no |
+| ... int8 with 4 / 5 / 6 experts | ×1.03 / ×1.07 / ×1.09-1.11 | 3 or more starts each | 6 |
+| ... `NCX_POOL_HEAT=1` alone (keep the most-used experts instead of the most recent) | ×1.04 | 3 passes | in the bundle |
+| ... int8 and heat with 8 / 10 experts | ×1.12-1.15 / ×1.12 | 3 starts each | no |
+| `NCX_PROMO_BUDGET=0`; longer worker spin | ×1.02, nothing on top of heat; ×0.98 | 3 passes each | no |
+| a new swapping rule in a patched engine (faster decay, one hot copy per layer, 16 scratch slots) | ×1.03-1.06 in short chats, ×1.00-1.02 at 8K | 3 starts; predicted ×1.08 | no |
+| an AVX-VNNI expert kernel | at most 0.6 ms of ~23 ms per token over the stock int8 path | standalone timing only | no |
 | `NCX_KV_TYPE=q8_0` (from bf16) | prefill ×0.78-0.84; decode ×1.09, then ×1.01 | 2 passes; the ×1.09 was a fast start against a slow one | no |
 | `NCX_WDDM_RESERVE_MIB=384` (564 expert slots instead of 426) | ×0.97 / ×0.96 / ×1.03 over the CPU-share setup | 3 passes, two in slow mode; costs safety margin | no |
 | `NCX_SCHED=spin` | nothing beyond the slow mode | 3 passes | no |
@@ -28,6 +36,9 @@ Bound: PCIe copies of missed experts. 426 of 14,336 experts fit on the GPU, and 
 **Why CPU sharing was off by default:** at start the engine times 3 experts on the CPU (~310 µs) against 3
 copies (~212 µs) and disables the slower path. That asks which is faster *alone*. Run side by side, the
 slower path still takes work off the bottleneck.
+
+**Levers that only pay together:** int8 lost 2-3% alone, because three experts on the CPU already finished before
+the copies did. It paid once it let the CPU take six. Re-tune the split after every change to either side.
 
 ## ik_llama.cpp 42998ef (MSVC, CUDA 12.8), IQ3_S file, 44 GB
 
@@ -72,15 +83,49 @@ Starting point: `-cmoe -ngl 999 -t 8 -ub 512`, KV and indexer q8_0, mmap: 20.2 t
   `NCX_POOL_OVERLAP=0` (about 13% slower), and 0 of 4 on 0.2.41.
 - **Follow-ups re-read everything.** With `-ctx-ckpt 0`, recurrent layers cannot roll back when the client drops
   earlier reasoning: 88 s to the first token on a 29.8K-token document. `-ctx-ckpt 16` gave 0.6-0.8 s (1 run).
-- **Two speed modes per process.** On Strata 6 of 21 starts in one sweep and 5 of 6 in the next were 4-7%
-  slower in decode. The slow ones also loaded in 27 s instead of 25 s and read prompts slightly slower, so mode
-  can be classified without looking at the decode score.
+- **Two speed modes per process, traced to the memory.** 13 of 30 starts in one evening were ~7.5% slower for life. They
+  also loaded in 27 s instead of 25 s and read prompts 3% slower, so the mode shows without the decode score.
+  - **Cause:** with no model loaded, a one-core memory copy took 15 or 18 ms in turns of a few seconds, while arithmetic did
+    not change. One busy core froze the state: 18 of 18 tries kept the one they
+    started in (15 fast, 3 slow).
+  - **Proof:** starts made on purpose in the fast state gave 45.5-48.2 tok/s, in the slow state 41.8-42.7 (3 each,
+    alternating). Holding the state with one efficiency core cost nothing measurable.
+  - **Not the cause** (tested): core type, clock speed, large pages, the energy-preference setting. What
+    switches the state in the hardware is not known. Seen on one 12th-generation Intel PC only.
 - **Temperature 0 and 1.0** take different code paths in Strata, yet the default setup read within 1% on both. It
   matters for drafting arms; measure both rather than assume.
 - **A rare bad reply:** one 22-token stub appeared with the new setting. 80 seeds each gave 1 flagged reply with
   it and 1 without.
 
+## The three switches on real tasks
+
+The same 26 tasks x 3 as below, against the setup with 3 CPU experts:
+
+| | 3 experts | 6 experts, int8, heat |
+|---|---|---|
+| tasks completed | 77 of 78 | 75 of 78 |
+| seconds per completed task | 65.4 | 58.2 (×0.89, 95% 0.77 to 1.02) |
+| decode in the tasks | 39.8 tok/s | 45.3 tok/s |
+
+One coding task failed twice with the new setup, by the same mistake, after 7 of 7 passes elsewhere. 20 fresh seeds of that task per
+setup gave **20 of 20 against 18 of 20 for the old one**: the two failures were chance.
+
+## A limit on thinking tokens
+
+About 70% of the tokens were thinking. Four tasks where the model thinks longest, x 4 fresh seeds, every start in the fast memory state:
+
+| `reasoning_budget_tokens` | none | 2,000 | 1,000 |
+|---|---|---|---|
+| completed | 14 of 16 | 15 of 16 | 14 of 16 |
+| seconds per completed task | 222 | 150 (×0.67, 95% 0.51 to 0.90) | 139 (×0.63, 95% 0.47 to 0.85) |
+| tokens per task | 8,783 | 6,289 | 5,396 |
+
+Over all kinds of work this comes to an **estimated** ×0.82 and ×0.80, because tasks that never reach the limit do not change. So 1,000
+buys little over 2,000. 16 pairs cannot rule out a loss on hard questions: test the ones you care about on more seeds before adopting a limit.
+
 ## Final comparison of the two engines
+
+*(Run before the three switches were found; Strata used 3 CPU experts.)*
 
 Scored with `task-benchmark`: 26 tasks (12 one-shot, 6 on one document of ~30K to 60K tokens, 8 small repositories with hidden
 tests) x 3 passes, alternating order, temperature 1.0, low reasoning effort. Each engine ran its own model file, so

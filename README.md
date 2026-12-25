@@ -23,6 +23,7 @@ of a measured mistake or result.
   one variable per comparison
 - the correctness gate: KL divergence against saved logits instead of judging output by eye
 - the checks to run before production
+- a tool that finds and holds a PC's fast memory state, `scripts/memory_state.py`
 - reference tables of levers measured on real hardware, with the ideas that were dropped
 
 `quick-tuning` covers:
@@ -40,6 +41,7 @@ of a measured mistake or result.
 `tuning-team` covers:
 - blind ideas, attacks backed by source lines, then experiments
 - sharing one GPU, one log and one ledger
+- handing out engine work: local builds, recorded decisions, simulators
 - what it caught in one real session, with counts
 
 `loop-annihilator` covers:

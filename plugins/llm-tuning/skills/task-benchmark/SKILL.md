@@ -81,6 +81,9 @@ or harness.
 - **A grader fix applies to every setup**: change the grader, rerun it over all saved replies, and record
   which setup gained. (A right name followed by its amount had been marked wrong.)
 - Sample some passes too. Reading failures alone finds only the errors that cost points.
+- **The same task failing twice is a question, not a result.** Fix a rule, then run that task on ~20 fresh
+  seeds per setup in alternating blocks. A task that had failed 2 of 3 times in the new setup and never
+  elsewhere came out at 20 of 20, against 18 of 20 for the old setup.
 
 ```
 python scripts/score_tasks.py current="runs/current-*.jsonl" new="runs/new-*.jsonl"

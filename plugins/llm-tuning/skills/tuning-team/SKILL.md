@@ -70,6 +70,23 @@ them differently and left several objections without an outcome, so they had to 
 - **Killing your own idea early is a good result.** Estimate in ms per token first and stop if it cannot pay.
 - Engine changes sit behind a switch that is off by default, so that others' baselines stay valid.
 
+## Handing out engine work
+
+What worked for changes to the engine itself, with one lead and one agent per job:
+
+- **Build first, and prove the build.** An unmodified local build whose raw logits were byte-identical to the
+  shipped engine made every later difference attributable to a patch.
+- **Record real decisions, then simulate.** One agent logged which experts real tasks used and reproduced all 277,495
+  evictions of the engine. Another searched swapping rules on that log without touching the GPU.
+- **A calibrated simulator still flatters.** Its cost model matched eight measured setups to 0.7% on average, then
+  predicted ×1.08 for a new rule that measured ×1.00-1.06. Set the bar for a patch before the run.
+- **Ask each agent for the free test first.** The kernel agent found that a stock switch gave nearly all of
+  what its own kernel would have, and the lead shelved the kernel.
+- **Search the team's own notes before a new diagnosis.** The lead diagnosed a "new" slow mode that the
+  notes had described for months, and repeated two tests already done. The user pointed it out.
+- **Detach long runs from the agent's app**, and check that they survive it: a restart killed the queue and
+  left the GPU idle for three hours.
+
 ## What it caught, once
 
 One afternoon, two agents from different vendors (Claude and Gemini), two engines, one 95B MoE on an 8 GB
