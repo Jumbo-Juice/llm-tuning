@@ -132,7 +132,8 @@ ratio is only valid for the stack it was measured on.
    fast and a slow state every few seconds while idle, and any steady load froze it**, so a server kept the
    state it started in. Before a sweep, run [scripts/memory_state.py](scripts/memory_state.py) `watch 60` with
    nothing loaded. If it reports two states, start every arm behind `hold fast`. That removed the modes
-   (6 of 6 starts as chosen, ×1.08 apart) and is worth doing in production too.
+   (6 of 6 starts as chosen, ×1.08 apart on a 95B MoE, ×1.13 on a 35B MoE on another engine) and is worth
+   doing in production too: see "In production" in [moe-95b-8gb-levers.md](moe-95b-8gb-levers.md).
    For runs already recorded, **score mode-matched**: classify each run by a marker other than the
    score (load time, prefill) and take ratios against same-mode baselines. Matching cut the A/A spread
    from ±9% to ±1%, and a lever that had read 0.98 to 1.05 then read ×1.03 to ×1.05 in every pass.

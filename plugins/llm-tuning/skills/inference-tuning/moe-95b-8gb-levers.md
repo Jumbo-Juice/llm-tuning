@@ -90,6 +90,12 @@ Starting point: `-cmoe -ngl 999 -t 8 -ub 512`, KV and indexer q8_0, mmap: 20.2 t
     started in (15 fast, 3 slow).
   - **Proof:** starts made on purpose in the fast state gave 45.5-48.2 tok/s, in the slow state 41.8-42.7 (3 each,
     alternating). Holding the state with one efficiency core cost nothing measurable.
+  - **Second model, second engine version:** a 35B MoE with a DFlash 2 drafter, 3 starts per state: 110 against 98 tok/s
+    greedy (x1.13), x1.13 at temperature 1.0, x1.14 at 8K. Every fast start beat every slow one.
+  - **In production:** the launcher waits up to 40 s for the fast state, starts the model anyway if it does not come, and keeps the
+    holder running until the launcher ends. Three things to get right: the holder must exit with the launcher, or it spins
+    forever; an idle timer must not count its CPU time; and Stop must also end a launcher that is still waiting, or
+    the model appears after the user stopped it.
   - **Not the cause** (tested): core type, clock speed, large pages, the energy-preference setting. What
     switches the state in the hardware is not known. Seen on one 12th-generation Intel PC only.
 - **Temperature 0 and 1.0** take different code paths in Strata, yet the default setup read within 1% on both. It

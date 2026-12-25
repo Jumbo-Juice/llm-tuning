@@ -1,6 +1,6 @@
 {
   "name": "llm-tuning",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Inference tuning protocol for local LLM engines (A/A twins, interleaved passes, KLD gate, production checks), a 20-minute quick sweep, a task benchmark that scores seconds per completed task, a method for tuning with several agents, and a method for diagnosing and fixing model loops",
   "author": {
     "name": "Jumbo-Juice"
