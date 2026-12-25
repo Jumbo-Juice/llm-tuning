@@ -84,6 +84,8 @@ or harness.
 - **The same task failing twice is a question, not a result.** Fix a rule, then run that task on ~20 fresh
   seeds per setup in alternating blocks. A task that had failed 2 of 3 times in the new setup and never
   elsewhere came out at 20 of 20, against 18 of 20 for the old setup.
+- **Aim extra seeds at the task a change is most likely to hurt.** A thinking limit looked free on 32 mixed
+  pairs (31 passes against 30). On the one task that needed more thinking than the limit it fell from 20 of 20 to 8 of 20.
 
 ```
 python scripts/score_tasks.py current="runs/current-*.jsonl" new="runs/new-*.jsonl"

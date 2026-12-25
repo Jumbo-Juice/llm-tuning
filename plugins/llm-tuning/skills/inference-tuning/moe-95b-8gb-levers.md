@@ -110,7 +110,7 @@ The same 26 tasks x 3 as below, against the setup with 3 CPU experts:
 One coding task failed twice with the new setup, by the same mistake, after 7 of 7 passes elsewhere. 20 fresh seeds of that task per
 setup gave **20 of 20 against 18 of 20 for the old one**: the two failures were chance.
 
-## A limit on thinking tokens
+## A limit on thinking tokens: faster, and rejected
 
 About 70% of the tokens were thinking. Four tasks where the model thinks longest, x 4 fresh seeds, every start in the fast memory state:
 
@@ -120,8 +120,16 @@ About 70% of the tokens were thinking. Four tasks where the model thinks longest
 | seconds per completed task | 222 | 150 (×0.67, 95% 0.51 to 0.90) | 139 (×0.63, 95% 0.47 to 0.85) |
 | tokens per task | 8,783 | 6,289 | 5,396 |
 
-Over all kinds of work this comes to an **estimated** ×0.82 and ×0.80, because tasks that never reach the limit do not change. So 1,000
-buys little over 2,000. 16 pairs cannot rule out a loss on hard questions: test the ones you care about on more seeds before adopting a limit.
+Medium tasks agreed: 16 of 16 with and without the 2,000 limit, ×0.89. **Then one hard task on 20 fresh seeds showed the damage:**
+
+| a small expression parser, one shot | completed | tokens |
+|---|---|---|
+| no limit | **20 of 20** | 4,974 |
+| 2,000 thinking tokens | **8 of 20** (Fisher p < 0.001) | 2,617 |
+| 2,000 with a soft landing | 10 of 20 | 2,615 |
+
+The task needs ~5,000 tokens, so the limit cut it on almost every try. The 32 mixed pairs had shown 31 passes with the limit against 30
+without. **A limit is safe only above what your hardest normal task uses.** Set it as a stop for runaway loops, not as a speed lever.
 
 ## Final comparison of the two engines
 
